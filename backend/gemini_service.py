@@ -6,16 +6,19 @@ except ModuleNotFoundError:  # pragma: no cover - optional dependency handled at
     genai = None
 
 
-def guidance(career, question, pathway):
-    fallback = f"{career['name']} may suit your interests. Start by reviewing {pathway['stream']}. Compare the listed course routes, practice {', '.join(pathway['skills'][:2])}, and verify current admission or exam requirements from official sources."
+def guidance(career, question, pathway, selected_course=None, profile=None):
+    course_text = selected_course['name'] if selected_course else 'the listed course options'
+    fallback = f"Curated career information: {career['name']} may suit your interests. Start by reviewing {pathway['stream']}. Compare {course_text}, practice {', '.join(pathway['skills'][:2])}, and verify eligibility, admission, recognition and exam requirements from official sources."
     key = os.getenv('GEMINI_API_KEY', '').strip()
     if not key or key == 'your_api_key_here':
         return {'text': fallback, 'source': 'fallback'}
 
-    prompt = (f"You are a friendly career explainer for an Indian student. Use ONLY these curated facts: "
+    prompt = (f"You are a friendly career explainer for an Indian student. Use ONLY the supplied curated data. "
               f"career={career['name']}; stream={pathway['stream']}; courses={pathway['degree']}; "
-              f"exams={pathway['exams']}; skills={pathway['skills']}. "
-              f"Student question: {question[:500]}. Do not invent eligibility. Keep under 130 words. Advise official verification.")
+              f"selected_course={selected_course or 'none'}; profile={profile or {}}; exams={pathway['exams']}; skills={pathway['skills']}. "
+              f"All eligibility, duration, admission, recognition and institution details are status=requires_verification unless explicitly sourced. "
+              f"Student question: {question[:500]}. Do not invent facts, dates, fees, cutoffs, institutions, eligibility or outcomes. "
+              f"Say 'Information requires official verification' when data is missing. Keep under 130 words.")
 
     try:
         if genai is None:

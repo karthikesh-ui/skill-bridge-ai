@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent.parent / 'data'
@@ -54,6 +55,116 @@ def read(name):
 
 def career(career_id):
     return next((c for c in read('careers') if c['id'] == career_id), None)
+
+VALID_STATUSES = {'verified', 'partially_verified', 'requires_verification', 'unavailable', 'outdated'}
+
+COURSE_FACTS = {
+    'b-tech-cse-it': {
+        'eligibility': {'status': 'partially_verified', 'summary': 'For participating NITs, IIITs and CFTIs, NTA describes Physics and Mathematics as compulsory qualifying subjects plus one of Chemistry, Biotechnology, Biology or a Technical Vocational subject. Other institutions and states may use different criteria.', 'subject_requirements': ['Physics', 'Mathematics', 'One of Chemistry, Biotechnology, Biology or Technical Vocational subject'], 'official_source_ids': ['nta-jee-engineering-2026']},
+        'admission': {'status': 'partially_verified', 'method': 'JEE Main is used for participating NITs, IIITs and CFTIs; it is not a universal B.Tech admission requirement.', 'exam_ids': ['jee-main']},
+        'sources': [{'id': 'nta-jee-engineering-2026', 'title': 'NTA Engineering Exam', 'url': 'https://www.nta.ac.in/Engineeringexam', 'organization': 'National Testing Agency', 'source_type': 'official examination authority', 'claim': 'Scope and qualifying-subject criteria for participating B.E./B.Tech admissions.', 'checked_on': '2026-10-29', 'admission_cycle': '2026', 'verification_status': 'partially_verified'}],
+        'status': 'partially_verified',
+    },
+    'b-tech-cse': {
+        'eligibility': {'status': 'partially_verified', 'summary': 'For participating NITs, IIITs and CFTIs, NTA describes Physics and Mathematics as compulsory qualifying subjects plus one of Chemistry, Biotechnology, Biology or a Technical Vocational subject. Other institutions and states may use different criteria.', 'subject_requirements': ['Physics', 'Mathematics', 'One of Chemistry, Biotechnology, Biology or Technical Vocational subject'], 'official_source_ids': ['nta-jee-engineering-2026']},
+        'admission': {'status': 'partially_verified', 'method': 'JEE Main is used for participating NITs, IIITs and CFTIs; it is not a universal B.Tech admission requirement.', 'exam_ids': ['jee-main']},
+        'sources': [{'id': 'nta-jee-engineering-2026', 'title': 'NTA Engineering Exam', 'url': 'https://www.nta.ac.in/Engineeringexam', 'organization': 'National Testing Agency', 'source_type': 'official examination authority', 'claim': 'Scope and qualifying-subject criteria for participating B.E./B.Tech admissions.', 'checked_on': '2026-10-29', 'admission_cycle': '2026', 'verification_status': 'partially_verified'}],
+        'status': 'partially_verified',
+    },
+    'b-tech-information-technology': {
+        'eligibility': {'status': 'partially_verified', 'summary': 'For participating NITs, IIITs and CFTIs, NTA describes Physics and Mathematics as compulsory qualifying subjects plus one of Chemistry, Biotechnology, Biology or a Technical Vocational subject. Other institutions and states may use different criteria.', 'subject_requirements': ['Physics', 'Mathematics', 'One of Chemistry, Biotechnology, Biology or Technical Vocational subject'], 'official_source_ids': ['nta-jee-engineering-2026']},
+        'admission': {'status': 'partially_verified', 'method': 'JEE Main is used for participating NITs, IIITs and CFTIs; it is not a universal B.Tech admission requirement.', 'exam_ids': ['jee-main']},
+        'sources': [{'id': 'nta-jee-engineering-2026', 'title': 'NTA Engineering Exam', 'url': 'https://www.nta.ac.in/Engineeringexam', 'organization': 'National Testing Agency', 'source_type': 'official examination authority', 'claim': 'Scope and qualifying-subject criteria for participating B.E./B.Tech admissions.', 'checked_on': '2026-10-29', 'admission_cycle': '2026', 'verification_status': 'partially_verified'}],
+        'status': 'partially_verified',
+    },
+    'bca': {
+        'eligibility': {'status': 'partially_verified', 'summary': 'IGNOU’s Bachelor of Computer Applications (ODL) page lists 10+2 or equivalent, or a pass in Diploma in Commercial Practice or equivalent. This applies to IGNOU’s programme only; other BCA providers may have different criteria.', 'subject_requirements': [], 'official_source_ids': ['ignou-bca-odl-2026']},
+        'admission': {'status': 'partially_verified', 'method': 'This record describes IGNOU BCA (ODL) eligibility only. It does not establish an entrance-exam requirement or admission route for BCA at other institutions.', 'exam_ids': []},
+        'sources': [{'id': 'ignou-bca-odl-2026', 'title': 'IGNOU Bachelor of Computer Applications (ODL)', 'url': 'https://www.ignou.ac.in/schools/programme/BCA_NEW', 'organization': 'Indira Gandhi National Open University', 'source_type': 'official institution programme page', 'claim': 'Eligibility for IGNOU BCA (ODL), scoped to the named programme.', 'checked_on': '2026-10-29', 'admission_cycle': 'current page checked 2026-10-29', 'verification_status': 'partially_verified'}],
+        'status': 'partially_verified',
+    },
+}
+
+def course_id(name):
+    """Stable local identifier for a curated course label, not an official course code."""
+    return re.sub(r'(^-|-$)', '', re.sub(r'[^a-z0-9]+', '-', str(name).casefold())) or 'course'
+
+def courses():
+    """Build a transparent course catalogue from the existing curated pathway data.
+
+    Current records do not include institution-level eligibility or source evidence, so
+    every such field remains explicitly marked as requiring official verification.
+    """
+    records = {}
+    for career_id, pathway in read('pathways').items():
+        for option in pathway.get('course_options', []):
+            name = option['name']
+            identifier = course_id(name)
+            record = records.setdefault(identifier, {
+                'id': identifier,
+                'name': name,
+                'level': 'unspecified',
+                'career_ids': [],
+                'duration': {'value': None, 'unit': 'years', 'status': 'requires_verification'},
+                'eligibility': {'status': 'requires_verification', 'summary': 'Information requires verification with the institution or official authority.', 'subject_requirements': [], 'official_source_ids': []},
+                'admission': {'status': 'requires_verification', 'method': None, 'exam_ids': []},
+                'recognition': {'status': 'requires_verification'},
+                'skills': [],
+                'career_outcomes': [],
+                'sources': [],
+                'status': 'requires_verification',
+            })
+            if career_id not in record['career_ids']:
+                record['career_ids'].append(career_id)
+            career_data = pathway.get('skills', [])
+            for skill in career_data:
+                if skill not in record['skills']:
+                    record['skills'].append(skill)
+            career_name = career(career_id)['name']
+            if career_name not in record['career_outcomes']:
+                record['career_outcomes'].append(career_name)
+    for identifier, facts in COURSE_FACTS.items():
+        if identifier in records:
+            records[identifier].update(facts)
+    return sorted(records.values(), key=lambda item: item['name'])
+
+def course(identifier):
+    return next((item for item in courses() if item['id'] == identifier), None)
+
+def pathway_data(career_id):
+    """Return a pathway with stable course IDs and explicit verification labels."""
+    info = read('pathways').get(career_id)
+    if not info:
+        return None
+    return {**info, 'course_options': [
+        {**option, 'id': course_id(option['name']), 'status': 'requires_verification',
+         'verification_note': 'Information requires verification with the institution or official authority.'}
+        for option in info.get('course_options', [])
+    ]}
+
+def validate_data():
+    """Validate local referential integrity without claiming external verification."""
+    errors = []
+    career_records = read('careers')
+    ids = [item.get('id') for item in career_records]
+    if len(ids) != len(set(ids)):
+        errors.append('Career IDs must be unique.')
+    pathways, matches, skills, exams = read('pathways'), read('matching'), read('skills'), read('exams')
+    for identifier in ids:
+        if identifier not in pathways: errors.append(f'{identifier}: missing pathway')
+        if identifier not in matches: errors.append(f'{identifier}: missing matching data')
+        if identifier not in skills: errors.append(f'{identifier}: missing skills data')
+        if identifier not in exams: errors.append(f'{identifier}: missing exam guidance')
+        if not pathways.get(identifier, {}).get('course_options'): errors.append(f'{identifier}: missing course options')
+    catalog = courses()
+    course_ids = [item['id'] for item in catalog]
+    if len(course_ids) != len(set(course_ids)):
+        errors.append('Course IDs must be unique.')
+    for item in catalog:
+        if item['status'] not in VALID_STATUSES: errors.append(f"{item['id']}: invalid status")
+        if not item['career_ids'] or any(identifier not in ids for identifier in item['career_ids']):
+            errors.append(f"{item['id']}: invalid career relationship")
+    return {'valid': not errors, 'errors': errors, 'career_count': len(ids), 'course_count': len(catalog)}
 
 def discover(answers):
     """Rank careers by normalized overlap; this is an exploration aid, not a probability."""
@@ -140,13 +251,20 @@ def discover(answers):
         'message': 'Add another subject, activity, or career area for more personalized suggestions.' if len(results) < 4 else '',
     }
 
-def build_pathway(career_id, profile):
+def build_pathway(career_id, profile, selected_course_id=None):
     c = career(career_id)
     if not c:
         return None
-    info = read('pathways')[career_id]
+    info = pathway_data(career_id)
+    selected_course = None
+    if selected_course_id:
+        selected_course = course(selected_course_id)
+        if not selected_course or career_id not in selected_course['career_ids']:
+            return None
     stage = profile.get('education') or '10th completed'
     notes = [f'Your current stage: {stage}. Begin with the step relevant to you.']
+    if selected_course:
+        notes.append(f"Selected course: {selected_course['name']}. Its eligibility, duration, recognition and admission process require official verification.")
     if profile.get('no_math'):
         notes.append('Without Mathematics, verify each course’s subject requirements and compare alternative routes.')
     if profile.get('no_biology'):
@@ -154,4 +272,22 @@ def build_pathway(career_id, profile):
     if profile.get('no_btech'):
         notes.append('You prefer not to take B.Tech; explore the other courses listed below.')
     notes.append('Admission and exam rules can change; confirm them with official sources.')
-    return {'career': c, **info, 'personal_note': ' '.join(notes)}
+    routes = []
+    for route in info['routes']:
+        stages = [dict(item) for item in route['stages']]
+        if selected_course:
+            eligibility = selected_course['eligibility']
+            admission = selected_course['admission']
+            stages.insert(2, {
+                'title': 'Selected course',
+                'detail': f"{selected_course['name']}. {eligibility.get('summary') or 'Eligibility information requires official verification.'}",
+                'alternatives': admission.get('method') or 'Admission route information requires verification with the institution or official authority.',
+                'verification_status': selected_course['status'],
+            })
+        routes.append({**route, 'stages': stages})
+    return {'career': c, **info, 'routes': routes, 'selected_course': selected_course,
+            'course_guidance': {'eligibility': selected_course['eligibility'] if selected_course else None,
+                                'admission': selected_course['admission'] if selected_course else None,
+                                'sources': selected_course['sources'] if selected_course else [],
+                                'verification_status': selected_course['status'] if selected_course else 'requires_verification'},
+            'personal_note': ' '.join(notes)}

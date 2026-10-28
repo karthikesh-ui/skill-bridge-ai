@@ -91,6 +91,109 @@ class AppTests(unittest.TestCase):
             self.assertTrue(detail.json['skills'], career_id)
             self.assertTrue(detail.json['routes'][0]['stages'], career_id)
 
+    def test_course_catalogue_is_referentially_valid_and_course_selection_changes_pathway(self):
+        validation = self.client.get('/api/validation').json
+        self.assertTrue(validation['valid'], validation['errors'])
+        self.assertEqual(validation['career_count'], 44)
+        courses = self.client.get('/api/courses').json
+        self.assertTrue(courses)
+        self.assertTrue(all(item['status'] in {'requires_verification', 'partially_verified'} for item in courses))
+        selected = next(item for item in courses if 'software-engineer' in item['career_ids'])
+        response = self.client.post('/api/course/select', json={'career_id': 'software-engineer', 'course_id': selected['id']})
+        self.assertEqual(response.status_code, 200)
+        pathway = self.client.post('/api/pathway', json={'career_id': 'software-engineer', 'course_id': selected['id'], 'profile': {'education': '12th completed'}}).json
+        self.assertEqual(pathway['selected_course']['id'], selected['id'])
+        self.assertIn('Selected course', [stage['title'] for stage in pathway['routes'][0]['stages']])
+        invalid = self.client.post('/api/course/select', json={'career_id': 'doctor', 'course_id': selected['id']})
+        self.assertEqual(invalid.status_code, 400)
+
+    def test_roadmap_derives_education_states_and_locks_future_stages(self):
+        response = self.client.post('/api/roadmap', json={'career_id': 'software-engineer', 'profile': {'education': 'In 11th'}})
+        self.assertEqual(response.status_code, 200)
+        stages = response.json['stages']
+        self.assertEqual(stages[0]['status'], 'completed')
+        self.assertEqual(stages[1]['status'], 'in_progress')
+        self.assertEqual(stages[2]['status'], 'locked')
+        self.assertTrue(stages[1]['education_stage'])
+        later = self.client.post('/api/roadmap', json={'career_id': 'software-engineer', 'profile': {'education': '12th completed'}}).json
+        self.assertEqual(later['stages'][1]['status'], 'completed')
+        self.assertEqual(later['stages'][2]['status'], 'upcoming')
+
+    def test_resources_are_skill_matched_and_explicitly_unverified(self):
+        software = self.client.get('/api/resources?career_id=software-engineer').json
+        self.assertTrue(software)
+        self.assertTrue(all(item['career_id'] == 'software-engineer' for item in software))
+        self.assertTrue(all(item['verification_status'] == 'requires_verification' for item in software))
+        self.assertTrue(all(item['url'].startswith('https://') for item in software))
+        animator = self.client.get('/api/resources?career_id=animator').json
+        self.assertTrue(any(item['skill'] == 'Storyboarding' for item in animator))
+        self.assertNotEqual({item['id'] for item in software}, {item['id'] for item in animator})
+
+    def test_course_specific_resources_change_with_the_selected_course(self):
+        btech = self.client.get('/api/resources?career_id=software-engineer&course_id=b-tech-cse-it').json
+        bca = self.client.get('/api/resources?career_id=software-engineer&course_id=bca').json
+        self.assertTrue(any(item['recommendation_scope'] == 'course_specific' for item in btech))
+        self.assertTrue(any(item['recommendation_scope'] == 'course_specific' for item in bca))
+        self.assertNotEqual({item['id'] for item in btech}, {item['id'] for item in bca})
+        self.assertTrue(all(item['career_id'] == 'software-engineer' for item in btech + bca))
+
+    def test_btech_fact_is_scoped_and_other_course_remains_unverified(self):
+        btech = self.client.get('/api/course/b-tech-cse-it').json
+        self.assertEqual(btech['eligibility']['status'], 'partially_verified')
+        self.assertIn('Mathematics', btech['eligibility']['subject_requirements'])
+        self.assertEqual(btech['admission']['exam_ids'], ['jee-main'])
+        self.assertEqual(btech['sources'][0]['organization'], 'National Testing Agency')
+        bsc = self.client.get('/api/course/b-sc-computer-science').json
+        self.assertEqual(bsc['eligibility']['status'], 'requires_verification')
+        self.assertEqual(bsc['admission']['exam_ids'], [])
+
+    def test_selected_course_pathway_exposes_scoped_guidance_and_sources(self):
+        pathway = self.client.post('/api/pathway', json={'career_id': 'software-engineer', 'course_id': 'b-tech-cse-it', 'profile': {'education': '12th completed'}}).json
+        self.assertEqual(pathway['course_guidance']['verification_status'], 'partially_verified')
+        self.assertEqual(pathway['course_guidance']['admission']['exam_ids'], ['jee-main'])
+        self.assertEqual(pathway['course_guidance']['sources'][0]['id'], 'nta-jee-engineering-2026')
+        course_stage = next(stage for stage in pathway['routes'][0]['stages'] if stage['title'] == 'Selected course')
+        self.assertEqual(course_stage['verification_status'], 'partially_verified')
+
+    def test_additional_btech_pathways_are_scoped_not_universal(self):
+        for course_id in ('b-tech-cse', 'b-tech-information-technology'):
+            record = self.client.get('/api/course/' + course_id).json
+            self.assertEqual(record['status'], 'partially_verified')
+            self.assertIn('participating NITs, IIITs and CFTIs', record['eligibility']['summary'])
+            self.assertIn('not a universal', record['admission']['method'])
+            career_id = record['career_ids'][0]
+            pathway = self.client.post('/api/pathway', json={'career_id': career_id, 'course_id': course_id, 'profile': {}})
+            self.assertEqual(pathway.status_code, 200)
+            self.assertEqual(pathway.json['course_guidance']['verification_status'], 'partially_verified')
+
+    def test_bca_pathway_uses_institution_scoped_ignou_guidance(self):
+        record = self.client.get('/api/course/bca').json
+        self.assertEqual(record['status'], 'partially_verified')
+        self.assertIn('IGNOU', record['eligibility']['summary'])
+        self.assertIn('other BCA providers may have different criteria', record['eligibility']['summary'])
+        self.assertEqual(record['admission']['exam_ids'], [])
+        career_id = record['career_ids'][0]
+        pathway = self.client.post('/api/pathway', json={'career_id': career_id, 'course_id': 'bca', 'profile': {}})
+        self.assertEqual(pathway.status_code, 200)
+        self.assertEqual(pathway.json['course_guidance']['sources'][0]['organization'], 'Indira Gandhi National Open University')
+        self.assertEqual(self.client.post('/api/pathway', json={'career_id': career_id, 'course_id': 'missing', 'profile': {}}).status_code, 404)
+
+    def test_resource_coverage_reports_every_career_and_mapping_gap(self):
+        rows = self.client.get('/api/resource-coverage').json
+        self.assertEqual(len(rows), 44)
+        software = next(row for row in rows if row['career_id'] == 'software-engineer')
+        self.assertGreater(software['career_level_resources'], 0)
+        self.assertIn('bca', software['course_ids'])
+        self.assertIn('b-sc-computer-science', software['missing_course_mappings'])
+        self.assertTrue(all('coverage_status' in row for row in rows))
+
+    def test_cybersecurity_resource_uses_checked_official_source(self):
+        resources = self.client.get('/api/resources?career_id=cybersecurity').json
+        cisa = next(item for item in resources if item['skill'] == 'Networks')
+        self.assertEqual(cisa['provider'], 'Cybersecurity and Infrastructure Security Agency')
+        self.assertEqual(cisa['verification_status'], 'official_source_verified')
+        self.assertEqual(cisa['last_verified'], '2026-10-29')
+
     def test_guidance_uses_gemini_client_when_key_is_present(self):
         from backend.gemini_service import guidance
 

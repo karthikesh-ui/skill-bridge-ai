@@ -13,12 +13,10 @@ if ($('#careerList')) {
 
   function careerCard(career, personalized = false) {
     const compareControl = personalized ? '' : `<label class="compare-toggle"><input type="checkbox" data-compare="${esc(career.id)}" aria-label="Add ${esc(career.name)} to comparison"> Compare</label>`;
-    return `<article class="card career-card">
+    return `<article class="card career-card career-preview" tabindex="0">
       <span class="pill">${esc(career.category)}</span>
       <h3>${esc(career.name)}</h3>
-      <p>${esc(career.day_to_day || career.description)}</p>
-      ${career.why ? `<p><b>Why this appears:</b> ${esc(career.why)}</p>` : ''}
-      ${career.route_note ? `<p class="notice">Route note: ${esc(career.route_note)}</p>` : ''}
+      <p class="career-plot">${esc(career.day_to_day || career.description)}</p>
       <div class="card-foot"><small><b>Course ideas:</b> ${esc(career.course_preview?.join(' · ') || career.preview || '')}</small>
         <div class="card-actions">${compareControl}<button class="button" type="button" data-id="${esc(career.id)}">Explore pathway</button></div>
       </div>
@@ -110,6 +108,8 @@ if ($('#careerList')) {
       catalogue = await api('/api/careers');
       const categories = [...new Set(catalogue.map(career => career.category))].sort();
       $('#categoryFilter').insertAdjacentHTML('beforeend', categories.map(category => `<option value="${esc(category)}">${esc(category)}</option>`).join(''));
+      const requestedCategory = new URLSearchParams(location.search).get('category');
+      if (requestedCategory && categories.includes(requestedCategory)) $('#categoryFilter').value = requestedCategory;
       renderCatalogue();
     } catch (error) {
       if (resultMode) $('#personalizedList').innerHTML = '<p role="alert">Suggestions could not load. Check that Flask is running, then refresh.</p>';
@@ -146,19 +146,20 @@ if ($('#detail')) {
         <div class="grid two"><article class="card"><h3>11th–12th or preparation</h3><p>${esc(career.stream)}</p><h3>Entrance and professional exams</h3><p>${esc(career.exams)}</p><p class="notice">Check the latest official admission and exam notifications before deciding.</p></article>
         <article class="card"><h3>Who might enjoy this?</h3><p>Students interested in ${esc(career.tags?.join(', '))} may like exploring this field.</p><h3>First practical step</h3><p>${esc(career.starter_actions?.[1] || career.preparation)}</p></article></div>
         <div class="section-heading"><span class="eyebrow">Compare your options</span><h2>Courses and routes</h2><p>${esc(career.decision_help || 'Compare official course requirements.')}</p></div>
-        <div class="grid two">${(career.course_options || []).map((course, index) => `<article class="card course-card"><span class="course-index">${String(index + 1).padStart(2, '0')}</span><h3>${esc(course.name)}</h3><p>${esc(course.note)}</p></article>`).join('')}</div>
+        <div class="grid two">${(career.course_options || []).map((course, index) => `<article class="card course-card"><span class="course-index">${String(index + 1).padStart(2, '0')}</span><h3>${esc(course.name)}</h3><p>${esc(course.note)}</p><p class="notice">Information requires official verification.</p><button class="button secondary" type="button" data-course-id="${esc(course.id)}">${course.id === selectedCourse() ? 'Selected course' : 'Select this course'}</button></article>`).join('')}</div>
         <div class="section-heading"><span class="eyebrow">What to practise</span><h2>Skills and experience</h2></div>
         <div class="grid two"><article class="card"><h3>Useful skills</h3><div class="chips">${(career.skills || []).map(skill => `<span>${esc(skill)}</span>`).join('')}</div></article><article class="card"><h3>Project or preparation</h3><p>${esc(career.preparation)}</p></article></div>
         <div class="actions"><a class="button" href="/pathway">View education pathway</a><button class="button secondary" id="ask" type="button">Ask for personal guidance</button></div>
         <div class="card guidance" id="guidance" hidden><h3>Ask your career companion</h3><label for="questionInput">Your question</label><input class="input" id="questionInput" maxlength="500" placeholder="For example: what should I learn first?"><button class="button" id="sendQuestion" type="button">Get guidance</button><p id="answer" role="status" aria-live="polite"></p></div>`;
       $('#ask').addEventListener('click', () => { $('#guidance').hidden = false; $('#questionInput').focus(); });
+      document.querySelectorAll('[data-course-id]').forEach(button => button.addEventListener('click', () => chooseCourse(career.id, button.dataset.courseId)));
       $('#sendQuestion').addEventListener('click', async () => {
         const answer = $('#answer');
         const button = $('#sendQuestion');
         button.disabled = true;
         answer.textContent = 'Preparing guidance…';
         try {
-          const response = await api('/api/career/guidance', { career_id: career.id, question: $('#questionInput').value });
+          const response = await api('/api/career/guidance', { career_id: career.id, course_id: selectedCourse(), profile: store.get('profile', {}), question: $('#questionInput').value });
           answer.textContent = `${response.text} (${response.source === 'gemini' ? 'AI guidance' : 'built-in guidance'})`;
         } catch (error) {
           answer.textContent = 'Guidance is unavailable. Check that Flask is running and try again.';
