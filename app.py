@@ -65,7 +65,7 @@ def roadmap():
     pathway_data = build_pathway(body.get('career_id'), body.get('profile') or {}, body.get('course_id'))
     if not pathway_data: return jsonify(error='Career or course not found'),404
     return jsonify({'career': pathway_data['career'], 'selected_course': pathway_data['selected_course'],
-                    **build_roadmap(pathway_data, body.get('profile') or {}, body.get('statuses') or [])})
+                    **build_roadmap(pathway_data, body.get('profile') or {}, body.get('statuses') or [], body.get('route_index', 0))})
 @app.post('/api/career/guidance')
 def career_guidance():
     body=request.get_json(silent=True) or {}; cid=body.get('career_id')

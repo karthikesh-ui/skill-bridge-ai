@@ -14,7 +14,11 @@ MATCH_WEIGHTS = {
 
 def read(name):
     data = json.loads((DATA / f'{name}.json').read_text(encoding='utf-8'))
-    extensions = json.loads((DATA / 'career_extensions.json').read_text(encoding='utf-8'))
+    extensions = []
+    for extension_name in ('career_extensions', 'career_additions'):
+        extension_path = DATA / f'{extension_name}.json'
+        if extension_path.exists():
+            extensions.extend(json.loads(extension_path.read_text(encoding='utf-8')))
     if name == 'careers':
         return data + [{key: value for key, value in item.items() if key not in ('matching', 'stream', 'degree', 'exams', 'skills', 'preparation', 'experience', 'alternative', 'courses')} for item in extensions]
     if name == 'matching':
@@ -54,7 +58,17 @@ def read(name):
     return data
 
 def career(career_id):
-    return next((c for c in read('careers') if c['id'] == career_id), None)
+    item = next((c for c in read('careers') if c['id'] == career_id), None)
+    if not item:
+        return None
+    if item['id'] == 'animator':
+        item['role_description'] = ('An animator creates sequential images, known as frames, to simulate movement for films, television, video games, commercials, and digital media. They translate scripts, storyboards, and creative briefs into expressive character acting, motion graphics, or visual effects across 2D, 3D, or stop-motion formats.')
+    else:
+        label = item.get('name', 'This career').lower()
+        short_description = str(item.get('description') or 'a specialised area of work').rstrip('.')
+        day_to_day = str(item.get('day_to_day') or '').rstrip('.')
+        item['role_description'] = f"The {label} role focuses on {short_description.lower()}, including work such as {day_to_day.lower()}."
+    return item
 
 VALID_STATUSES = {'verified', 'partially_verified', 'requires_verification', 'unavailable', 'outdated'}
 

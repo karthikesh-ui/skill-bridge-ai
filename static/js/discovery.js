@@ -1,9 +1,9 @@
 const steps = [
   { title: 'What should we call you?', key: 'name', type: 'text', hint: 'A name is optional. Your answers stay in this browser.' },
-  { title: 'Where are you in your studies?', key: 'education', type: 'single', hint: 'Choose your current stage.', options: ['10th completed', 'In 11th', '12th completed', 'In college', 'Other'] },
   { title: 'Which subjects do you enjoy?', key: 'subjects', type: 'multi', hint: 'Choose any that interest you.', options: ['Mathematics', 'Biology', 'Physics', 'Chemistry', 'Computers', 'Languages', 'Social Science', 'Business/Accounting', 'Art'] },
   { title: 'What activities feel interesting?', key: 'activities', type: 'multi', hint: 'Choose activities you would like to try.', options: ['coding', 'solving numerical problems', 'helping people', 'teaching', 'designing', 'writing', 'building/repairing things', 'organizing', 'working outdoors'] },
   { title: 'Which career areas would you explore?', key: 'career_areas', type: 'multi', hint: 'This is about curiosity, not a commitment.', options: ['Technology', 'Engineering', 'Healthcare', 'Business/Commerce', 'Public Service', 'Education', 'Creative/Design/Media', 'Law', 'Science/Research', 'Agriculture/Food', 'Hospitality', 'Skilled Trades'] },
+  { title: 'Where are you in your studies?', key: 'education', type: 'single', hint: 'Choose your current stage.', options: ['10th completed', 'In 11th', '12th completed', 'In college', 'Other'] },
   { title: 'What kind of work sounds appealing?', key: 'work_preference', type: 'single', hint: 'There is no better answer.', options: ['practical', 'theoretical', 'both'] },
   { title: 'How do you feel about competitive exams?', key: 'competitive_exams', type: 'single', hint: 'Unsure is a valid answer and will not count against you.', options: ['interested', 'unsure', 'not interested'] }
 ];
